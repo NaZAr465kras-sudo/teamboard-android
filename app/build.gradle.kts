@@ -11,8 +11,8 @@ android {
         applicationId = "de.teamboard.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 72
-        versionName = "0.62.023f"
+        versionCode = 73
+        versionName = "0.63.024f"
     }
     signingConfigs {
         create("fixed") {

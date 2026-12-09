@@ -21,6 +21,11 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import androidx.core.app.NotificationCompat
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -92,7 +97,40 @@ class MainActivity : AppCompatActivity() {
         fun kdsHide() = runOnUiThread { kds?.visibility = View.GONE }
 
         @JavascriptInterface
+        fun notify(title: String, body: String) = runOnUiThread { showNotif(title, body) }
+
+        @JavascriptInterface
+        fun notifPerm(): Boolean {
+            if (Build.VERSION.SDK_INT < 33) return true
+            val ok = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!ok) runOnUiThread { ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8) }
+            return ok
+        }
+
+        @JavascriptInterface
         fun saveFile(name: String, data: String) = runOnUiThread { writeFile(name, data) }
+    }
+
+    private var pendingPerm: PermissionRequest? = null
+
+    private fun showNotif(title: String, body: String) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+            val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("team", "Team-Nachrichten", NotificationManager.IMPORTANCE_HIGH))
+            val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val n = NotificationCompat.Builder(this, "team")
+                .setSmallIcon(applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify((System.currentTimeMillis() % 100000).toInt(), n)
+        } catch (_: Exception) {}
     }
 
     // Küchen-Display: eigene WebView über dem Inhaltsbereich (eigener, dauerhafter Speicher → Kopplung bleibt erhalten)
@@ -225,16 +263,29 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(r: PermissionRequest) {
+                runOnUiThread {
+                    val wantsAudio = r.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    if (!wantsAudio) { r.deny(); return@runOnUiThread }
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        r.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    } else {
+                        pendingPerm = r
+                        ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 9)
+                    }
+                }
+            }
+
             override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
                 try {
                     val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "image/*"
+                        type = if (p.acceptTypes.any { it.contains("video") }) "video/*" else "image/*"
                     }
                     val extra = mutableListOf<Intent>()
-                    try {
+                    if (type0(pick) == "image/*") try {
                         val dir = File(cacheDir, "photos").apply { mkdirs() }
                         val f = File(dir, "p" + System.currentTimeMillis() + ".jpg")
                         val u = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", f)
@@ -344,6 +395,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
+        if (code == 9) {
+            val r = pendingPerm
+            pendingPerm = null
+            if (res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED) r?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else r?.deny()
+        }
         if (code == 7) {
             if (res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED && wantListen) beginListen() else js("state", "idle")
             wantListen = false
@@ -357,3 +413,5 @@ class MainActivity : AppCompatActivity() {
 
     companion object { const val HOST = "appassets.androidplatform.net" }
 }
+
+private fun type0(i: Intent): String = i.type ?: ""
