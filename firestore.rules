@@ -100,7 +100,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /{coll}/{docId} {
-      allow read, write: if isMember() && coll in ['notes','tasks','reports','recipes','rgroups','rules','checklists','checks','stock','tdev','temps','devmsgs','handover','repairs','feedback','orders','events','ideas','absence'];
+      allow read, write: if isMember() && coll in ['notes','tasks','reports','recipes','rgroups','rules','checklists','checks','stock','tdev','temps','devmsgs','handover','repairs','feedback','orders','events','ideas','absence','media'];
     }
     match /{coll}/{docId} {
       allow read: if isMember() && coll in ['offers','contacts','news','onboard','emerg'];
