@@ -1,3 +1,5 @@
+> **Entwicklung:** siehe `CLAUDE.md` (Master `src/cafe-notes.html`, Generator `tools/mkfb.py`, Tests `tests/`). Die Anleitung unten beschreibt nur das Bauen der APK.
+
 # Team-Board – Android-App (Anleitung)
 
 Diese App ist ein schlanker Starter: Sie öffnet das Team-Board als Vollbild-Chrome-Tab.
